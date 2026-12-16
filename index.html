@@ -1,2 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="bmstable" content="header.json">
+<title>極限統合表</title>
+<style>
+:root{--bg:#fafafa;--fg:#222;--sub:#666;--line:#ddd;--acc:#b0254f;--head:#f0e6ea}
+@media (prefers-color-scheme:dark){:root{--bg:#18181b;--fg:#e6e6e6;--sub:#9a9a9a;--line:#333;--acc:#ff7aa2;--head:#2a2026}}
+body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--fg);font-size:14px}
+header{padding:16px 20px;border-bottom:1px solid var(--line)}
+h1{margin:0 0 4px;font-size:22px}
+.note{color:var(--sub);margin:0}
+code{background:var(--head);padding:1px 6px;border-radius:4px;user-select:all}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:2}
+.ctl input,.ctl select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+.ctl input{flex:1;min-width:200px}
+#count{align-self:center;color:var(--sub)}
+.lvnav{display:flex;flex-wrap:wrap;gap:4px;padding:8px 20px}
+.lvnav a{color:var(--acc);text-decoration:none;padding:2px 8px;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%}
+th,td{padding:5px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:var(--head);position:sticky;top:51px}
+tr.lvhead td{background:var(--head);font-weight:bold;color:var(--acc);font-size:16px}
+td.lv{white-space:nowrap;font-weight:bold;color:var(--acc)}
+td.src,td.artist{color:var(--sub)}
+a{color:var(--acc)}
+.wrap{padding:0 20px 40px;overflow-x:auto}
+</style>
+</head>
+<body>
+<header>
 <h1>極限統合表</h1>
-<p>BMS Difficulty Table</p>
+<p class="note">beatorajaに登録するURL: <code id="self"></code></p>
+<p class="note">最終更新: <span id="updated">-</span></p>
+</header>
+<div class="ctl">
+<input id="q" type="search" placeholder="曲名・アーティスト・md5で検索">
+<select id="lv"><option value="">全レベル</option></select>
+<span id="count"></span>
+</div>
+<div class="lvnav" id="lvnav"></div>
+<div class="wrap">
+<table>
+<thead><tr><th>Lv</th><th>タイトル</th><th>アーティスト</th><th>本体</th><th>差分</th><th>元の表</th></tr></thead>
+<tbody id="tb"></tbody>
+</table>
+</div>
+<script>
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safe=u=>/^https?:\/\//i.test(u||"")?esc(u):null;
+document.getElementById("self").textContent=location.href.replace(/[?#].*$/,"");
+Promise.all([fetch("header.json").then(r=>r.json()),fetch("data.json").then(r=>{const m=r.headers.get("last-modified");if(m)document.getElementById("updated").textContent=new Date(m).toLocaleDateString("ja-JP");return r.json()})]).then(([h,d])=>{
+  const sym=h.symbol, order=h.level_order.map(String);
+  const sel=document.getElementById("lv"), nav=document.getElementById("lvnav");
+  order.forEach(l=>{sel.add(new Option(sym+l,l));nav.insertAdjacentHTML("beforeend",`<a href="#lv-${esc(l)}">${esc(sym+l)}</a>`)});
+  const rank=Object.fromEntries(order.map((l,i)=>[l,i]));
+  d.sort((a,b)=>(rank[a.level]??999)-(rank[b.level]??999));
+  const render=()=>{
+    const q=document.getElementById("q").value.trim().toLowerCase(), lv=sel.value;
+    let html="",cur=null,n=0;
+    for(const e of d){
+      if(lv&&e.level!==lv)continue;
+      if(q&&!((e.title+" "+(e.artist||"")+" "+(e.md5||e.sha256||"")).toLowerCase().includes(q)))continue;
+      if(e.level!==cur){cur=e.level;html+=`<tr class="lvhead" id="lv-${esc(cur)}"><td colspan="6">${esc(sym+cur)}</td></tr>`}
+      const u=safe(e.url),ud=safe(e.url_diff);
+      html+=`<tr><td class="lv">${esc(sym+e.level)}</td><td>${esc(e.title)}</td><td class="artist">${esc(e.artist)}</td><td>${u?`<a href="${u}" target="_blank" rel="noopener">本体</a>`:""}</td><td>${ud?`<a href="${ud}" target="_blank" rel="noopener">差分</a>`:""}</td><td class="src">${esc(e.comment)}</td></tr>`;
+      n++;
+    }
+    document.getElementById("tb").innerHTML=html;
+    document.getElementById("count").textContent=n+" 譜面";
+  };
+  document.getElementById("q").addEventListener("input",render);
+  sel.addEventListener("change",render);
+  render();
+});
+</script>
+</body>
+</html>
